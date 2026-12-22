@@ -608,6 +608,12 @@ def pg_spatial_and_vector(config):
     """)
     with psycopg.connect(**config, autocommit=True) as conn:
         conn.execute("SET ROLE app_runtime")
+        # 기본값은 pgvector 버전마다 다르다(iterative_scan: 0.8.x off, 1.0 strict_order).
+        # 고정값 대신 세션 기본값을 잡아 두고 SET LOCAL이 남지 않는지 본다. ef_search(기본 40)는
+        # 문서 값 100과 항상 달라서 1.0에서도 복원 검사가 의미를 가진다.
+        conn.execute("SELECT '[1]'::vector")  # hnsw.* GUC는 vector 라이브러리가 로드된 뒤에만 정의된다.
+        defaults = conn.execute("SELECT current_setting('hnsw.iterative_scan'), current_setting('hnsw.ef_search')").fetchone()
+        assert defaults[1] != "100", defaults
         with conn.transaction():
             conn.execute("SELECT set_config('app.tenant_id','7',true)")
             conn.execute("SET LOCAL enable_seqscan=off")
@@ -618,7 +624,7 @@ def pg_spatial_and_vector(config):
             assert [str(row[0]) for row in result] == [row.split("|")[0] for row in exact]
             assert all(int(row[0]) % 2 == 0 for row in result)
         assert conn.execute("SELECT count(*) FROM app.document_chunk").fetchone() == (0,)
-        assert conn.execute("SHOW hnsw.iterative_scan").fetchone() == ("off",)
+        assert conn.execute("SELECT current_setting('hnsw.iterative_scan'), current_setting('hnsw.ef_search')").fetchone() == defaults
     print("PostGIS: meter radius + GiST; pgvector: exact/HNSW, dimensions, filtered recall and RLS verified", flush=True)
 
 

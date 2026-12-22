@@ -557,7 +557,7 @@ MySQL, and Aurora PostgreSQL, then plan a PostgreSQL 18 → 19 `pg_upgrade` with
 (a `btree_gist` `inet` exclusion constraint, ICU-provider full-text and `pg_trgm` indexes,
 `max_locks_per_transaction = 256` with `io_workers = 6`, a postgres_fdw write inside `READ ONLY`, and
 JIT-dependent analytics). With the skills, Haiku, Sonnet, and Opus all chose PostgreSQL 18, RDS
-MySQL 9.7.x, Aurora MySQL 8.4.x, and Aurora PostgreSQL 18, found all five hazards, and doubled the
+MySQL 9.7.x, Aurora MySQL 8.4.x, and Aurora PostgreSQL 18, flagged all five planted items, and doubled the
 lock setting to 512. Review round 2 then showed the fdw hazard was mis-planted: a direct write to
 a foreign table inside `READ ONLY` already fails on 18, and the models had followed the guide's
 earlier wording. What changes on 19 is a read whose remote view writes; the guide now says that.
@@ -1082,7 +1082,7 @@ MySQL·Aurora PostgreSQL의 버전을 고르고, 위험 다섯 개를 심은 18 
 과제입니다. 심은 위험은 `btree_gist` `inet` exclusion constraint, ICU provider의 전문 검색·`pg_trgm`
 인덱스, `max_locks_per_transaction = 256`과 `io_workers = 6`, `READ ONLY` 안의 postgres_fdw 쓰기,
 JIT에 기대는 분석 쿼리입니다. 스킬을 읽은 Haiku·Sonnet·Opus는 모두 PostgreSQL 18, RDS MySQL 9.7.x,
-Aurora MySQL 8.4.x, Aurora PostgreSQL 18을 골랐고 위험 다섯 개를 다 찾았으며 잠금 설정을 512로
+Aurora MySQL 8.4.x, Aurora PostgreSQL 18을 골랐고 심은 항목 다섯 개를 모두 짚었으며 잠금 설정을 512로
 올렸습니다. 다만 교차 리뷰 2라운드에서 fdw 위험을 잘못 심었다는 것이 드러났습니다. `READ ONLY` 안에서
 외부 테이블에 직접 쓰는 것은 18에서도 이미 실패하고, 모델들은 당시 가이드의 잘못된 서술을 따랐습니다.
 19에서 바뀌는 것은 원격 뷰가 쓰기를 일으키는 조회이며, 가이드를 그렇게 고쳤습니다. 스킬 없는 Opus는

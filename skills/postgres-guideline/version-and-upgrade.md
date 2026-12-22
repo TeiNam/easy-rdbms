@@ -163,8 +163,10 @@ ORDER BY 1;
 
 - **전문 검색·`pg_trgm`의 문자 분류.** 문자 분류가 libc 대신 DB의 locale provider를 따른다. ICU나
   builtin provider DB를 `pg_upgrade`로 올렸다면 FTS·`pg_trgm`·`fuzzystrmatch` 함수 인덱스를
-  `REINDEX`한다. 저장된 `tsvector` 컬럼은 **업그레이드 방식과 상관없이** 다시 계산한다.
-  dump/restore와 논리 복제도 18에서 만든 값을 그대로 옮기고, 인덱스만 새로 만든다.
+  `REINDEX`한다. 저장된 `tsvector`는 값이 어떻게 만들어졌는지에 따라 다르다. 트리거·앱이 채우는
+  일반 컬럼은 **업그레이드 방식과 상관없이** 다시 계산한다. dump/restore와 논리 복제도 18의 값을
+  그대로 옮기기 때문이다. `GENERATED ALWAYS AS (...) STORED` 컬럼은 dump/restore와 논리 복제에서는
+  19가 다시 계산하지만, `pg_upgrade`는 기존 값을 그대로 두므로 행을 다시 쓰는 `UPDATE`로 재계산한다.
 - **스테머.** provider와 상관없이 영어·프랑스어·독일어·스페인어·스웨덴어 등의 스테머가 바뀌었고,
   네덜란드어는 알고리즘 자체가 바뀌었다(이전 동작은 `dutch_porter`). 해당 언어 설정으로 만든
   `tsvector`는 libc DB에서도 다시 계산하고 그 인덱스를 재색인한다. 그러지 않으면 새 검색어와 정규화가

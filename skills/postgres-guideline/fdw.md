@@ -101,8 +101,10 @@ RESET ROLE;
 연속 SELECT가 원격의 새 커밋을 매번 볼 것이라고 가정하지 않는다.
 
 PostgreSQL 19부터는 로컬 트랜잭션의 `READ ONLY`·`DEFERRABLE` 상태가 원격 세션에도 전달된다.
-그래서 읽기 전용 트랜잭션 안에서 외부 테이블을 갱신하면 실패한다. 18 이하에서 그렇게 동작하던
-코드는 19로 올리기 전에 쓰기 트랜잭션으로 분리한다.
+외부 테이블에 대한 직접 `INSERT`/`UPDATE`/`DELETE`는 18에서도 로컬에서 거부되므로 바뀌는 것은
+**원격 쪽에서 쓰기를 일으키는 조회**다. 원격 뷰가 쓰기 함수를 호출하는 외부 테이블을 `READ ONLY`
+트랜잭션에서 SELECT하면, 18에서는 원격 쓰기가 커밋되지만 19에서는 `cannot execute UPDATE in a
+read-only transaction`으로 실패한다. 그런 조회는 19로 올리기 전에 쓰기 트랜잭션으로 옮긴다.
 
 원격 RLS는 **mapping의 원격 역할**로 평가된다. 로컬의 로그인 사용자, `SET ROLE`,
 `app.tenant_id` 같은 custom GUC가 자동으로 원격에 전달되지 않는다. 로컬 WHERE만으로

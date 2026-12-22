@@ -632,6 +632,14 @@ def pg_spatial_and_vector(config):
     sql("pg", "ANALYZE app.document_chunk;")
     iterative = block(path, "SET LOCAL hnsw.iterative_scan")
     approximate = sql("pg", iterative).splitlines()
+    # psql은 블록마다 연결을 닫으므로, 한 연결에서 문서 블록을 실행해 SET LOCAL이 커밋 뒤 남지 않는지 본다.
+    settings = "SELECT current_setting('hnsw.iterative_scan'), current_setting('hnsw.ef_search')"
+    with psycopg.connect(**config, autocommit=True) as conn:
+        conn.execute("SELECT '[1]'::vector")
+        conn.execute("SET hnsw.iterative_scan = off")
+        before = conn.execute(settings).fetchone()
+        conn.execute(iterative)
+        assert conn.execute(settings).fetchone() == before == ("off", "40"), before
     assert [row.split("|")[0] for row in exact] == [row.split("|")[0] for row in approximate]
     plan = sql("pg", "SET enable_seqscan=off; EXPLAIN (ANALYZE, BUFFERS) " + exact_query)
     assert "idx_document_chunk_embedding" in plan, plan

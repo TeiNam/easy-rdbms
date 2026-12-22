@@ -42,7 +42,8 @@ description: >
   Preview에만 있어서 18을 기본으로 둔다. 커뮤니티 확장 패키지(PostGIS 3.7, pgvector 1.0 등)는
   19용이 나와 있다. 설치형·Docker에서 사용자가 19를 지정하면 19로 구성하되
   `version-and-upgrade.md`의 "PostgreSQL 19 호환"을 따른다. 관리형에서 19를 지정하면 Preview뿐이라
-  운영에 쓸 수 없다는 사실을 알리고 GA major로 구성한다. 관리형은 그 서비스가 **GA로** 제공하는
+  운영에 쓸 수 없다는 사실을 알리고 GA major로 구성한다. Preview에서의 시험을 명시적으로 요청한
+  경우만 Preview로 진행한다. 관리형은 그 서비스가 **GA로** 제공하는
   최신 major다. 2026-12 현재 Aurora·RDS 모두 18이고, 19는 Database Preview 환경에만 있다
   (`db-select`의 버전 기본값 표).
 - 결정 시점에 `https://www.postgresql.org/versions.json`과 서비스의 버전 목록을 다시 확인한다.

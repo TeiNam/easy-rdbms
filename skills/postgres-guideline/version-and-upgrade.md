@@ -88,7 +88,8 @@ I/O 시간 측정은 `track_io_timing` 설정과 비용도 확인한다. 수치�
 확인한다. 18과 공유하는 마이그레이션에는 19 전용 문법을 쓰지 않는다. 관리형 19는
 2026-12 현재 RDS·Aurora 모두 Database Preview 환경에만 있다. Preview는 60일 후 삭제되고 운영
 스냅샷으로 옮길 수 없으므로, 사용자가 19를 지정해도 관리형 운영 대상으로는 고르지 않는다. 그 사실을
-알리고 GA major(18)로 구성하거나 설치형 19를 제안한다. AWS가 밝힌 GA 주기는 RDS가 커뮤니티
+알리고 GA major(18)로 구성하거나 설치형 19를 제안한다. 사용자가 Preview 환경에서의 시험을 명시적으로
+요청하면 Preview로 진행하되 60일 삭제와 운영 이관 불가를 출력에 적는다. AWS가 밝힌 GA 주기는 RDS가 커뮤니티
 `<major>.1` 출시 후 30일 안, Aurora가 8개월 안이다. 19가 관리형 기본값 후보가 되는 시점은
 그 목록으로 판단한다.
 
@@ -136,11 +137,15 @@ ORDER BY 1;
 
 - **일반 인덱스**: `CREATE INDEX CONCURRENTLY ... USING gist (컬럼 inet_ops)`로 새로 만든 뒤 기존
   인덱스를 `DROP INDEX CONCURRENTLY`로 지운다.
-- **파티션 테이블의 인덱스**: 부모에는 `CONCURRENTLY`를 쓸 수 없다. 부모에 `CREATE INDEX ... ON ONLY`로
-  빈 인덱스를 만들고, 파티션마다 `CONCURRENTLY`로 만든 뒤 `ALTER INDEX ... ATTACH PARTITION`으로
-  붙인다. 기존 인덱스는 부모에서 지운다.
-- **제약이 소유한 인덱스**(exclusion constraint, `WITHOUT OVERLAPS`의 PK·UNIQUE): `DROP INDEX`로
-  지울 수 없고 제약을 다시 정의해야 한다. exclusion constraint는 `CONCURRENTLY`도 `NOT VALID`도
+- **파티션 테이블의 인덱스**: 파티션 테이블에는 `CONCURRENTLY`를 쓸 수 없다. 루트와 중간 단계
+  파티션 테이블마다 `CREATE INDEX ... ON ONLY`로 빈 인덱스를 만들고, 맨 아래 파티션에서
+  `CONCURRENTLY`로 만든 인덱스를 직계 부모의 인덱스에 `ALTER INDEX ... ATTACH PARTITION`으로
+  붙인다. 아래 단계부터 위로 붙여 나가면 부모 인덱스가 유효해진다. 기존 인덱스는 루트에서 지운다.
+- **`WITHOUT OVERLAPS`의 PK·UNIQUE**: PK·UNIQUE 제약 문법에는 opclass를 쓸 수 없어서, 18에서는
+  `btree_gist`가 설치된 한 `inet` 컬럼이 다시 `gist_inet_ops`를 받는다. 제자리 교체가 안 되므로
+  이런 테이블이 있는 클러스터는 `pg_upgrade` 대신 dump/restore나 논리 복제로 19에 옮긴다. 같은 DDL이
+  19에서는 core `inet_ops`로 만들어진다. EXCLUDE로 바꾸면 `PERIOD` FK가 참조할 PK·UNIQUE가 사라진다.
+- **exclusion constraint**: `DROP INDEX`로 지울 수 없고 제약을 다시 정의해야 한다. exclusion constraint는 `CONCURRENTLY`도 `NOT VALID`도
 쓸 수 없어서, 새 제약을 추가하는 동안 테이블에 `ACCESS EXCLUSIVE` 잠금이 걸린다. 한 트랜잭션에서
 새 제약(`client_ip inet_ops WITH =`처럼 해당 컬럼에만 opclass 명시)을 추가하고 기존 제약을 지운다.
 작업 창을 잡고 `lock_timeout`을 걸어 실행한다. 정수·텍스트 컬럼의 `WITH =`에는 여전히 `btree_gist`가
@@ -157,16 +162,18 @@ ORDER BY 1;
 ### 애플리케이션 동작이 바뀌는 곳
 
 - **전문 검색·`pg_trgm`의 문자 분류.** 문자 분류가 libc 대신 DB의 locale provider를 따른다. ICU나
-  builtin provider DB를 `pg_upgrade`로 올렸다면 FTS·`pg_trgm` 인덱스를 `REINDEX`하고 저장된
-  `tsvector`를 다시 계산한다. `fuzzystrmatch` 함수를 쓰는 인덱스도 재색인한다.
+  builtin provider DB를 `pg_upgrade`로 올렸다면 FTS·`pg_trgm`·`fuzzystrmatch` 함수 인덱스를
+  `REINDEX`한다. 저장된 `tsvector` 컬럼은 **업그레이드 방식과 상관없이** 다시 계산한다.
+  dump/restore와 논리 복제도 18에서 만든 값을 그대로 옮기고, 인덱스만 새로 만든다.
 - **스테머.** provider와 상관없이 영어·프랑스어·독일어·스페인어·스웨덴어 등의 스테머가 바뀌었고,
   네덜란드어는 알고리즘 자체가 바뀌었다(이전 동작은 `dutch_porter`). 해당 언어 설정으로 만든
   `tsvector`는 libc DB에서도 다시 계산하고 그 인덱스를 재색인한다. 그러지 않으면 새 검색어와 정규화가
   달라 결과가 빠진다.
 - **`json_array()`.** 서브쿼리 결과가 0행이면 `NULL` 대신 `[]`를 반환한다. `IS NULL`이나
   `COALESCE`로 빈 결과를 구분하던 코드를 확인한다.
-- **`postgres_fdw`.** 로컬 트랜잭션의 `READ ONLY`·`DEFERRABLE`이 원격 세션에도 적용된다. 읽기
-  전용 트랜잭션 안에서 원격 테이블을 갱신하던 코드는 실패한다(`fdw.md`).
+- **`postgres_fdw`.** 로컬 트랜잭션의 `READ ONLY`·`DEFERRABLE`이 원격 세션에도 적용된다. 원격
+  뷰·함수가 쓰기를 일으키는 외부 테이블을 `READ ONLY` 트랜잭션에서 조회하면 18에서는 원격 쓰기가
+  커밋되지만 19에서는 실패한다. 외부 테이블에 대한 직접 쓰기는 18에서도 이미 거부된다(`fdw.md`).
 - **병렬 VACUUM.** leader와 worker가 `vacuum_cost_limit` 하나를 나눠 쓰므로 이전보다 느려질 수
   있다. 유지보수 시간 창을 다시 측정한다.
 - **모니터링 이름.** `pg_stat_subscription_stats.sync_error_count`가 `sync_table_error_count`로,

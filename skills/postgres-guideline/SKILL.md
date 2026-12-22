@@ -2,7 +2,8 @@
 name: postgres-guideline
 description: >
   PostgreSQL 18 schema design, SQL tuning, partitioning, psycopg3 pooling, and upgrades with
-  PostgreSQL 16/17 compatibility gates. Use for CREATE TABLE, GENERATED ALWAYS AS IDENTITY,
+  PostgreSQL 16/17 and 19 compatibility gates. Use for CREATE TABLE, GENERATED ALWAYS AS IDENTITY,
+  PostgreSQL 19 upgrade, REPACK, ON CONFLICT DO SELECT,
   int vs bigint PK, sequence exhaustion, uuidv7, virtual generated columns, skip scan, async I/O,
   EXPLAIN ANALYZE, GIN/BRIN/GiST, RLS, PARTITION BY RANGE, pg_partman, LISTEN/NOTIFY,
   Advisory Lock, UPSERT ON CONFLICT, CTE, timestamptz; PostgreSQL extensions, 확장팩,
@@ -36,13 +37,19 @@ description: >
 - Selecting, installing, upgrading, or tuning PostgreSQL extensions
 
 ## PostgreSQL Version and Defaults
-- **신규 구성은 최신 major 기준**(기존 DB가 없고 사용자가 버전을 지정하지 않은 경우). 2026-11 기준
-  **PostgreSQL 18**이며, 결정 시점에 `https://www.postgresql.org/versions.json`의 `current`로 다시
-  확인한다. 관리형은 그 서비스가 제공하는 최신 major다(`db-select`의 버전 기본값 표).
-- 기존 DB는 실제 서버의 major/minor와 배포 형태를 먼저 확인한다. 16/17은 호환 대상으로 유지하며
-  18 전용 SQL을 혼용하지 않는다. 관리형 서비스의 제공 버전·확장 목록을 Community와 같다고 가정하지 않는다.
-- 최신 major가 이 가이드의 검증 기준(18)보다 새로우면 가이드를 적용하되, 그 major의 릴리스 노트에서
-  바뀐 기본값과 제거된 기능부터 확인한다.
+- **신규 구성의 기본값은 PostgreSQL 18**이다(기존 DB가 없고 사용자가 버전을 지정하지 않은 경우).
+  2026-12 현재 current major는 19(2026-11-19 출시)다. 하지만 아직 첫 패치인 19.0뿐이고 관리형은
+  Preview에만 있어서 18을 기본으로 둔다. 커뮤니티 확장 패키지(PostGIS 3.7, pgvector 1.0 등)는
+  19용이 나와 있다. 사용자가 19를 지정하면 19로 구성하되
+  `version-and-upgrade.md`의 "PostgreSQL 19 호환"을 따른다. 관리형은 그 서비스가 **GA로** 제공하는
+  최신 major다. 2026-12 현재 Aurora·RDS 모두 18이고, 19는 Database Preview 환경에만 있다
+  (`db-select`의 버전 기본값 표).
+- 결정 시점에 `https://www.postgresql.org/versions.json`과 서비스의 버전 목록을 다시 확인한다.
+  19보다 새 major가 current가 됐거나 관리형 19가 GA가 됐으면 그 사실을 출력에 적는다. 이 경우에도
+  기본값은 위 규칙대로 두고, 새 major는 릴리스 노트의 비호환 목록부터 확인한다.
+- 기존 DB는 실제 서버의 major/minor와 배포 형태를 먼저 확인한다. 16/17·19는 호환 대상으로 유지하며
+  버전 전용 SQL(18의 `uuidv7()`·VIRTUAL, 19의 `REPACK`·`ON CONFLICT DO SELECT`)을 공용 마이그레이션에
+  섞지 않는다. 관리형 서비스의 제공 버전·확장 목록을 Community와 같다고 가정하지 않는다.
 - Character set: UTF-8
 - Schema separation by purpose (`public` schema direct use discouraged)
 - 버전별 기능과 업그레이드: `version-and-upgrade.md`. 최신 패치 번호는 고정하지 말고
@@ -119,7 +126,7 @@ auto-creates the referencing-column index, so condition 2 is the one most often 
 - SERIAL type: discouraged — use `GENERATED ALWAYS AS IDENTITY` (SQL standard, prevents accidental override; SERIAL still works but is proprietary). PostgreSQL wiki: "Don't use serial."
 
 ## Reference Files
-- `version-and-upgrade.md` — PostgreSQL 18 기능, 16/17 호환성, major 업그레이드
+- `version-and-upgrade.md` — PostgreSQL 18 기능, 16/17·19 호환성(19 기본값 변경·업그레이드 차단 항목·`REPACK`), major 업그레이드
 - `extensions.md` — 확장 선택, 설치·권한·preload·업데이트, 운영·검색 확장
 - `fdw.md` — postgres_fdw 외부 DB 연동, pushdown, 원격 권한·트랜잭션 한계
 - `postgis.md` — PostGIS 공간 모델, SRID·거리 단위, GiST와 반경 검색

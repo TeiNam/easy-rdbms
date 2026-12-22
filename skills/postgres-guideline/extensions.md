@@ -22,7 +22,7 @@ major, 관리형 허용 목록, 권한, preload와 재기동 조건이 다르다
 | 좌표·반경·영역·공간 조인 | PostGIS (`postgis`) | 공간 타입과 GiST, SRID·단위 결정. `postgis.md` |
 | 임베딩·유사도·RAG 검색 | pgvector (`vector`) | 모델·차원·거리 함수와 recall 예산. `pgvector.md` |
 | 부분 문자열·유사 문자열 | `pg_trgm` | LIKE/ILIKE·오타 후보 검색. 언어 형태소 분석기는 아님 |
-| scalar + range의 GiST 제약 | `btree_gist` | 예약 중복·기간 배타성, 18의 WITHOUT OVERLAPS 등 |
+| scalar + range의 GiST 제약 | `btree_gist` | 예약 중복·기간 배타성, 18의 WITHOUT OVERLAPS 등. `inet`/`cidr` 컬럼에는 btree_gist opclass 대신 core `inet_ops`를 쓴다 — 19의 `pg_upgrade`가 btree_gist `inet`/`cidr` 인덱스를 거부한다(`version-and-upgrade.md`) |
 | 파티션 생성·보존 기간 관리 | `pg_partman` | `partitioning.md`. 수동 maintenance와 background worker 구분 |
 | DB 안의 운영 스케줄 | `pg_cron` | 외부 스케줄러가 없을 때 검토. preload·재기동·작업 권한 필요 |
 | dead tuple·공간 낭비 실측 | `pgstattuple` | 전체 스캔 비용·실행 권한 확인. 상시 고빈도 실행 금지 |

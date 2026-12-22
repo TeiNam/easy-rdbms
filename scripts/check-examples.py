@@ -5,8 +5,9 @@ Requires Docker, OpenSSL, Django 5.2, and psycopg 3. Run: python scripts/check-e
 Without installing anything globally (CI runs this same command):
   uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
     python scripts/check-examples.py
-Default: PostgreSQL 18 / MySQL 9.7 LTS, the newest of each and what new builds target.
---pg-major 16 and --mysql 8.4 check compatibility with existing installations.
+Default: PostgreSQL 18 / MySQL 9.7 LTS, what new builds target.
+--pg-major 16 and --mysql 8.4 check compatibility with existing installations;
+--pg-major 19 checks the PostgreSQL 19 compatibility notes.
 --extensions uses scripts/Dockerfile.postgres built as easy-rdbms-examples-pg<major>.
 --metadata-only checks plugin/release metadata without Docker or third-party packages.
 Only containers created here are changed or removed. PostgreSQL is exposed on a random
@@ -499,6 +500,38 @@ def pg_version_and_rls(config):
     sql("pg", "DROP VIEW app.member_order; DROP TABLE app.purchase_order;")
 
 
+def pg_19_compat():
+    """19 호환 절의 탐지 쿼리는 16/18에서, 기본값·19 전용 문법은 19에서 실제로 확인한다."""
+    path = "skills/postgres-guideline/version-and-upgrade.md"
+    version = int(sql("pg", "SHOW server_version_num;"))
+    detect = block(path, "'gist_inet_ops', 'gist_cidr_ops'")
+    sql("pg", """CREATE EXTENSION btree_gist;
+                CREATE TABLE app.network_probe(network_probe_id int PRIMARY KEY, address inet);
+                CREATE INDEX idx_network_probe_address ON app.network_probe USING gist (address);""")
+    # 19는 btree_gist가 있어도 core inet_ops가 기본이라 탐지 대상이 없어야 한다.
+    expected = "" if version >= 190000 else "app.idx_network_probe_address|gist_inet_ops"
+    assert sql("pg", detect) == expected, sql("pg", detect)
+    sql("pg", "DROP TABLE app.network_probe; DROP EXTENSION btree_gist;")
+    if version < 190000:
+        sql("pg", "REPACK app.purchase_order;", error="syntax error")
+        return
+    settings = sql("pg", block(path, "'max_locks_per_transaction', 'jit'"))
+    assert settings.splitlines() == [
+        "default_toast_compression|lz4", "io_max_workers|8", "io_min_workers|2",
+        "jit|off", "log_lock_waits|on", "max_locks_per_transaction|128",
+    ], settings
+    sql("pg", "SELECT current_setting('io_workers');", error="unrecognized configuration parameter")
+    sql("pg", """CREATE TABLE app.member_alias(member_alias_id int PRIMARY KEY, alias_name text NOT NULL);
+                INSERT INTO app.member_alias VALUES (1, 'old-name');""")
+    assert sql("pg", block(path, "ON CONFLICT (member_alias_id) DO SELECT")) == "1|old-name"
+    assert sql("pg", "SELECT alias_name FROM app.member_alias;") == "old-name"
+    sql("pg", "REPACK (CONCURRENTLY) app.member_alias;")
+    sql("pg", "CREATE TABLE app.no_identity(v text);")
+    sql("pg", "REPACK (CONCURRENTLY) app.no_identity;", error="has no identity index")
+    assert sql("pg", "SELECT json_array(SELECT 1 WHERE false);") == "[]"
+    sql("pg", "DROP TABLE app.member_alias, app.no_identity;")
+
+
 def pg_builtin_extensions():
     path = "skills/postgres-guideline/extensions.md"
     sql("pg", block(path, "SELECT name, default_version"))
@@ -802,7 +835,7 @@ def django_backfill(config):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pg-major", type=int, choices=[16, 18], default=18)
+    parser.add_argument("--pg-major", type=int, choices=[16, 18, 19], default=18)
     parser.add_argument("--mysql", choices=["8.4", "9.7"], default="9.7")
     parser.add_argument("--extensions", action="store_true", help="Run PostGIS/pgvector examples using the test image")
     parser.add_argument("--metadata-only", action="store_true", help="Check plugin and release metadata only")
@@ -820,7 +853,7 @@ if __name__ == "__main__":
         for check, args in [
             (pg_cutover, ()), (pg_backfill, (config,)), (showcase, ()),
             (partitions_and_subtypes, ()), (parent_locks, (config,)),
-            (pg_version_and_rls, (config,)), (pg_builtin_extensions, ()), (pg_fdw, ()),
+            (pg_version_and_rls, (config,)), (pg_19_compat, ()), (pg_builtin_extensions, ()), (pg_fdw, ()),
             (mysql_examples, ()), (mysql_lts, (options.mysql,)), (django_backfill, (config,)),
         ]:
             check(*args)

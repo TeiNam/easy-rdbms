@@ -627,6 +627,9 @@ uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
   python scripts/check-examples.py --extensions
 uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
   python scripts/check-examples.py --pg-major 16 --mysql 8.4
+docker build -f scripts/Dockerfile.postgres --build-arg PG_MAJOR=19 -t easy-rdbms-examples-pg19 .
+uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
+  python scripts/check-examples.py --pg-major 19 --extensions
 ```
 
 The extension run checks spatial radius results/GiST, vector dimensions, exact versus filtered
@@ -708,8 +711,8 @@ AI 에이전트는 애플리케이션 코드를 잘 씁니다. 티가 잘 안 �
 
 **Claude Code**, **Codex**, **Kiro**(Power)에서 하나의 `skills/` 디렉토리로 동작합니다. 규모와 예산에 맞는
 DB를 고르고, 네이밍을 일관되게 잡고, 요구사항을 DDL로 직행시키지 않고 개념 → 논리 → 물리로
-설계하며, 배포 전에 스키마·쿼리·마이그레이션을 리뷰합니다. 버전을 정하지 않은 신규 구성은 최신
-버전을 기준으로 합니다. PostgreSQL은 설치형·Docker·Aurora·RDS 모두 **18**, MySQL은 설치형·Docker·RDS가
+설계하며, 배포 전에 스키마·쿼리·마이그레이션을 리뷰합니다. 버전을 정하지 않은 신규 구성의 기본
+버전은 이렇습니다. PostgreSQL은 설치형·Docker·Aurora·RDS 모두 **18**, MySQL은 설치형·Docker·RDS가
 **9.7 LTS**이고 Aurora만 **8.4**입니다(2026-12 기준이며 스킬이 설계 시점에 다시 확인합니다).
 PostgreSQL 19는 2026-11-19에 나왔지만, 아직 19.0 하나뿐이고 관리형은 Preview에만 있어서 기본값이
 아니라 호환 대상으로 둡니다. 기존 DB는 그 버전을 유지한 채 PostgreSQL 16/17·19, MySQL 8.4, 관리형의
@@ -1002,6 +1005,9 @@ uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
   python scripts/check-examples.py --extensions
 uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
   python scripts/check-examples.py --pg-major 16 --mysql 8.4
+docker build -f scripts/Dockerfile.postgres --build-arg PG_MAJOR=19 -t easy-rdbms-examples-pg19 .
+uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
+  python scripts/check-examples.py --pg-major 19 --extensions
 ```
 
 공간 반경 결과·GiST, 벡터 차원·exact/필터 HNSW 결과·RLS를 검사합니다. 작은 검증 데이터의

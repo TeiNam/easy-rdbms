@@ -87,7 +87,10 @@ I/O 시간 측정은 `track_io_timing` 설정과 비용도 확인한다. 수치�
 19 서버에도 이 가이드의 18 기준을 그대로 적용한다. 다만 아래 기본값과 비호환 항목을 먼저
 확인한다. 18과 공유하는 마이그레이션에는 19 전용 문법을 쓰지 않는다. 관리형 19는
 2026-12 현재 RDS·Aurora 모두 Database Preview 환경에만 있다. Preview는 60일 후 삭제되고 운영
-스냅샷으로 옮길 수 없으므로 운영 대상 버전으로 고르지 않는다.
+스냅샷으로 옮길 수 없으므로, 사용자가 19를 지정해도 관리형 운영 대상으로는 고르지 않는다. 그 사실을
+알리고 GA major(18)로 구성하거나 설치형 19를 제안한다. AWS가 밝힌 GA 주기는 RDS가 커뮤니티
+`<major>.1` 출시 후 30일 안, Aurora가 8개월 안이다. 19가 관리형 기본값 후보가 되는 시점은
+그 목록으로 판단한다.
 
 ### 바뀐 기본값
 
@@ -117,8 +120,11 @@ ORDER BY name;
 19의 `pg_upgrade`는 이런 인덱스가 있는 클러스터를 거부한다. 업그레이드 전 서버에서 찾아 core `inet_ops`로
 다시 만든다. 19에서는 `btree_gist`가 설치돼 있어도 기본 opclass가 core `inet_ops`다.
 
+카탈로그는 DB마다 따로 있으므로 아래 쿼리는 클러스터의 **DB마다** 접속해서 실행한다. 한 DB에서
+결과가 비어도 다른 DB에 남은 인덱스가 `pg_upgrade --check`를 막는다.
+
 ```sql
--- 업그레이드 전 서버(16~18)에서 실행. 19 업그레이드를 막는 인덱스를 찾는다.
+-- 업그레이드 전 서버(16~18)의 각 DB에서 실행. 19 업그레이드를 막는 인덱스를 찾는다.
 SELECT i.indexrelid::regclass AS index_name, o.opcname
 FROM pg_index i
 JOIN pg_opclass o ON o.oid = ANY (i.indclass::oid[])
@@ -126,8 +132,15 @@ WHERE o.opcname IN ('gist_inet_ops', 'gist_cidr_ops')
 ORDER BY 1;
 ```
 
-찾은 인덱스는 `CREATE INDEX CONCURRENTLY ... USING gist (컬럼 inet_ops)`로 새로 만든 뒤 기존
-인덱스를 `DROP INDEX CONCURRENTLY`로 지운다. exclusion constraint는 `CONCURRENTLY`도 `NOT VALID`도
+찾은 인덱스는 소유자에 따라 교체 방법이 다르다.
+
+- **일반 인덱스**: `CREATE INDEX CONCURRENTLY ... USING gist (컬럼 inet_ops)`로 새로 만든 뒤 기존
+  인덱스를 `DROP INDEX CONCURRENTLY`로 지운다.
+- **파티션 테이블의 인덱스**: 부모에는 `CONCURRENTLY`를 쓸 수 없다. 부모에 `CREATE INDEX ... ON ONLY`로
+  빈 인덱스를 만들고, 파티션마다 `CONCURRENTLY`로 만든 뒤 `ALTER INDEX ... ATTACH PARTITION`으로
+  붙인다. 기존 인덱스는 부모에서 지운다.
+- **제약이 소유한 인덱스**(exclusion constraint, `WITHOUT OVERLAPS`의 PK·UNIQUE): `DROP INDEX`로
+  지울 수 없고 제약을 다시 정의해야 한다. exclusion constraint는 `CONCURRENTLY`도 `NOT VALID`도
 쓸 수 없어서, 새 제약을 추가하는 동안 테이블에 `ACCESS EXCLUSIVE` 잠금이 걸린다. 한 트랜잭션에서
 새 제약(`client_ip inet_ops WITH =`처럼 해당 컬럼에만 opclass 명시)을 추가하고 기존 제약을 지운다.
 작업 창을 잡고 `lock_timeout`을 걸어 실행한다. 정수·텍스트 컬럼의 `WITH =`에는 여전히 `btree_gist`가
@@ -143,10 +156,13 @@ ORDER BY 1;
 
 ### 애플리케이션 동작이 바뀌는 곳
 
-- **전문 검색·`pg_trgm`.** 문자 분류가 libc 대신 DB의 locale provider를 따른다. ICU나 builtin
-  provider DB에서 `pg_upgrade`로 올렸다면 FTS·`pg_trgm` 인덱스를 `REINDEX`하고 저장된
-  `tsvector`를 다시 계산한다. 영어·독일어·스페인어 등의 스테머도 바뀌었다(네덜란드어는
-  알고리즘 자체가 바뀜). `fuzzystrmatch` 함수를 쓰는 인덱스도 재색인한다.
+- **전문 검색·`pg_trgm`의 문자 분류.** 문자 분류가 libc 대신 DB의 locale provider를 따른다. ICU나
+  builtin provider DB를 `pg_upgrade`로 올렸다면 FTS·`pg_trgm` 인덱스를 `REINDEX`하고 저장된
+  `tsvector`를 다시 계산한다. `fuzzystrmatch` 함수를 쓰는 인덱스도 재색인한다.
+- **스테머.** provider와 상관없이 영어·프랑스어·독일어·스페인어·스웨덴어 등의 스테머가 바뀌었고,
+  네덜란드어는 알고리즘 자체가 바뀌었다(이전 동작은 `dutch_porter`). 해당 언어 설정으로 만든
+  `tsvector`는 libc DB에서도 다시 계산하고 그 인덱스를 재색인한다. 그러지 않으면 새 검색어와 정규화가
+  달라 결과가 빠진다.
 - **`json_array()`.** 서브쿼리 결과가 0행이면 `NULL` 대신 `[]`를 반환한다. `IS NULL`이나
   `COALESCE`로 빈 결과를 구분하던 코드를 확인한다.
 - **`postgres_fdw`.** 로컬 트랜잭션의 `READ ONLY`·`DEFERRABLE`이 원격 세션에도 적용된다. 읽기
@@ -162,7 +178,7 @@ ORDER BY 1;
 | 기능 | PostgreSQL 19 | 18 호환 경로 |
 |---|---|---|
 | 테이블 재작성 | `REPACK`이 `VACUUM FULL`·`CLUSTER`를 통합. `REPACK (CONCURRENTLY)`는 마지막 파일 교체 때만 `ACCESS EXCLUSIVE`를 잡는다 | `VACUUM FULL`(작업 내내 `ACCESS EXCLUSIVE`) 또는 `pg_repack` 확장 |
-| 충돌 행 반환 | `INSERT ... ON CONFLICT DO SELECT ... RETURNING`, `FOR UPDATE`/`FOR SHARE` 가능 | `DO NOTHING` 후 별도 `SELECT`. 반환만을 위한 `DO UPDATE`는 행 버전을 만든다 |
+| 충돌 행 반환 | `INSERT ... ON CONFLICT DO SELECT ... RETURNING`, `FOR UPDATE`/`FOR SHARE` 가능 | `DO NOTHING` 후 별도 `SELECT`. 그 사이 행이 삭제되면 0행이 나오므로 재시도하고, 잠금이 필요하면 같은 트랜잭션에서 `SELECT ... FOR UPDATE`로 읽는다. 반환만을 위한 `DO UPDATE`는 행 버전을 만든다 |
 | standby read-your-writes | `WAIT FOR LSN` | 앱에서 `pg_last_wal_replay_lsn()`을 폴링 |
 | window 함수 NULL 무시 | `lead`·`lag`·`first_value`·`last_value`·`nth_value`의 `IGNORE NULLS` | 서브쿼리·집계로 재작성 |
 | 계획 고정 | `pg_plan_advice`, `pg_stash_advice` | 통계·인덱스·쿼리 수정 |

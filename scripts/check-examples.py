@@ -181,6 +181,10 @@ def databases(pg_major=18, extensions=False, mysql="9.7"):
                     raise RuntimeError(run(["docker", "logs", cid]).stdout)
                 time.sleep(0.25)
             print(f"READY {engine}: {sql(engine, 'SELECT version();')}", flush=True)
+            if engine == "pg":
+                # 확장 이미지 태그만 맞고 major가 다르면 버전별 검사가 조용히 건너뛰어진다.
+                actual = int(sql("pg", "SHOW server_version_num;")) // 10000
+                assert actual == pg_major, f"requested PostgreSQL {pg_major}, got {actual}"
         port = run(["docker", "port", owned[0], "5432/tcp"], check=True).stdout.strip().rsplit(":", 1)[1]
         yield dict(host="127.0.0.1", port=int(port), user="postgres",
                    password=password, dbname="example_check")
@@ -641,12 +645,12 @@ def pg_spatial_and_vector(config):
     """)
     with psycopg.connect(**config, autocommit=True) as conn:
         conn.execute("SET ROLE app_runtime")
-        # 기본값은 pgvector 버전마다 다르다(iterative_scan: 0.8.x off, 1.0 strict_order).
-        # 고정값 대신 세션 기본값을 잡아 두고 SET LOCAL이 남지 않는지 본다. ef_search(기본 40)는
-        # 문서 값 100과 항상 달라서 1.0에서도 복원 검사가 의미를 가진다.
+        # 기본값은 pgvector 버전마다 다르다(iterative_scan: 0.8.x off, 1.0 strict_order). 세션 값을
+        # 문서의 SET LOCAL 값과 다르게 맞춰 둬야 트랜잭션 뒤 복원 여부를 버전과 무관하게 검증할 수 있다.
         conn.execute("SELECT '[1]'::vector")  # hnsw.* GUC는 vector 라이브러리가 로드된 뒤에만 정의된다.
+        conn.execute("SET hnsw.iterative_scan = off")
         defaults = conn.execute("SELECT current_setting('hnsw.iterative_scan'), current_setting('hnsw.ef_search')").fetchone()
-        assert defaults[1] != "100", defaults
+        assert defaults[0] == "off" and defaults[1] != "100", defaults
         with conn.transaction():
             conn.execute("SELECT set_config('app.tenant_id','7',true)")
             conn.execute("SET LOCAL enable_seqscan=off")

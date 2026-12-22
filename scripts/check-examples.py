@@ -5,8 +5,9 @@ Requires Docker, OpenSSL, Django 5.2, and psycopg 3. Run: python scripts/check-e
 Without installing anything globally (CI runs this same command):
   uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
     python scripts/check-examples.py
-Default: PostgreSQL 18 / MySQL 9.7 LTS, the newest of each and what new builds target.
---pg-major 16 and --mysql 8.4 check compatibility with existing installations.
+Default: PostgreSQL 18 / MySQL 9.7 LTS, what new builds target.
+--pg-major 16 and --mysql 8.4 check compatibility with existing installations;
+--pg-major 19 checks the PostgreSQL 19 compatibility notes.
 --extensions uses scripts/Dockerfile.postgres built as easy-rdbms-examples-pg<major>.
 --metadata-only checks plugin/release metadata without Docker or third-party packages.
 Only containers created here are changed or removed. PostgreSQL is exposed on a random
@@ -180,6 +181,10 @@ def databases(pg_major=18, extensions=False, mysql="9.7"):
                     raise RuntimeError(run(["docker", "logs", cid]).stdout)
                 time.sleep(0.25)
             print(f"READY {engine}: {sql(engine, 'SELECT version();')}", flush=True)
+            if engine == "pg":
+                # 확장 이미지 태그만 맞고 major가 다르면 버전별 검사가 조용히 건너뛰어진다.
+                actual = int(sql("pg", "SHOW server_version_num;")) // 10000
+                assert actual == pg_major, f"requested PostgreSQL {pg_major}, got {actual}"
         port = run(["docker", "port", owned[0], "5432/tcp"], check=True).stdout.strip().rsplit(":", 1)[1]
         yield dict(host="127.0.0.1", port=int(port), user="postgres",
                    password=password, dbname="example_check")
@@ -499,6 +504,38 @@ def pg_version_and_rls(config):
     sql("pg", "DROP VIEW app.member_order; DROP TABLE app.purchase_order;")
 
 
+def pg_19_compat():
+    """19 호환 절의 탐지 쿼리는 16/18에서, 기본값·19 전용 문법은 19에서 실제로 확인한다."""
+    path = "skills/postgres-guideline/version-and-upgrade.md"
+    version = int(sql("pg", "SHOW server_version_num;"))
+    detect = block(path, "'gist_inet_ops', 'gist_cidr_ops'")
+    sql("pg", """CREATE EXTENSION btree_gist;
+                CREATE TABLE app.network_probe(network_probe_id int PRIMARY KEY, address inet);
+                CREATE INDEX idx_network_probe_address ON app.network_probe USING gist (address);""")
+    # 19는 btree_gist가 있어도 core inet_ops가 기본이라 탐지 대상이 없어야 한다.
+    expected = "" if version >= 190000 else "app.idx_network_probe_address|gist_inet_ops"
+    assert sql("pg", detect) == expected, sql("pg", detect)
+    sql("pg", "DROP TABLE app.network_probe; DROP EXTENSION btree_gist;")
+    if version < 190000:
+        sql("pg", "REPACK app.purchase_order;", error="syntax error")
+        return
+    settings = sql("pg", block(path, "'max_locks_per_transaction', 'jit'"))
+    assert settings.splitlines() == [
+        "default_toast_compression|lz4", "io_max_workers|8", "io_min_workers|2",
+        "jit|off", "log_lock_waits|on", "max_locks_per_transaction|128",
+    ], settings
+    sql("pg", "SELECT current_setting('io_workers');", error="unrecognized configuration parameter")
+    sql("pg", """CREATE TABLE app.member_alias(member_alias_id int PRIMARY KEY, alias_name text NOT NULL);
+                INSERT INTO app.member_alias VALUES (1, 'old-name');""")
+    assert sql("pg", block(path, "ON CONFLICT (member_alias_id) DO SELECT")) == "1|old-name"
+    assert sql("pg", "SELECT alias_name FROM app.member_alias;") == "old-name"
+    sql("pg", "REPACK (CONCURRENTLY) app.member_alias;")
+    sql("pg", "CREATE TABLE app.no_identity(v text);")
+    sql("pg", "REPACK (CONCURRENTLY) app.no_identity;", error="has no identity index")
+    assert sql("pg", "SELECT json_array(SELECT 1 WHERE false);") == "[]"
+    sql("pg", "DROP TABLE app.member_alias, app.no_identity;")
+
+
 def pg_builtin_extensions():
     path = "skills/postgres-guideline/extensions.md"
     sql("pg", block(path, "SELECT name, default_version"))
@@ -595,6 +632,14 @@ def pg_spatial_and_vector(config):
     sql("pg", "ANALYZE app.document_chunk;")
     iterative = block(path, "SET LOCAL hnsw.iterative_scan")
     approximate = sql("pg", iterative).splitlines()
+    # psql은 블록마다 연결을 닫으므로, 한 연결에서 문서 블록을 실행해 SET LOCAL이 커밋 뒤 남지 않는지 본다.
+    settings = "SELECT current_setting('hnsw.iterative_scan'), current_setting('hnsw.ef_search')"
+    with psycopg.connect(**config, autocommit=True) as conn:
+        conn.execute("SELECT '[1]'::vector")
+        conn.execute("SET hnsw.iterative_scan = off")
+        before = conn.execute(settings).fetchone()
+        conn.execute(iterative)
+        assert conn.execute(settings).fetchone() == before == ("off", "40"), before
     assert [row.split("|")[0] for row in exact] == [row.split("|")[0] for row in approximate]
     plan = sql("pg", "SET enable_seqscan=off; EXPLAIN (ANALYZE, BUFFERS) " + exact_query)
     assert "idx_document_chunk_embedding" in plan, plan
@@ -608,6 +653,12 @@ def pg_spatial_and_vector(config):
     """)
     with psycopg.connect(**config, autocommit=True) as conn:
         conn.execute("SET ROLE app_runtime")
+        # 기본값은 pgvector 버전마다 다르다(iterative_scan: 0.8.x off, 1.0 strict_order). 세션 값을
+        # 문서의 SET LOCAL 값과 다르게 맞춰 둬야 트랜잭션 뒤 복원 여부를 버전과 무관하게 검증할 수 있다.
+        conn.execute("SELECT '[1]'::vector")  # hnsw.* GUC는 vector 라이브러리가 로드된 뒤에만 정의된다.
+        conn.execute("SET hnsw.iterative_scan = off")
+        defaults = conn.execute("SELECT current_setting('hnsw.iterative_scan'), current_setting('hnsw.ef_search')").fetchone()
+        assert defaults[0] == "off" and defaults[1] != "100", defaults
         with conn.transaction():
             conn.execute("SELECT set_config('app.tenant_id','7',true)")
             conn.execute("SET LOCAL enable_seqscan=off")
@@ -618,7 +669,7 @@ def pg_spatial_and_vector(config):
             assert [str(row[0]) for row in result] == [row.split("|")[0] for row in exact]
             assert all(int(row[0]) % 2 == 0 for row in result)
         assert conn.execute("SELECT count(*) FROM app.document_chunk").fetchone() == (0,)
-        assert conn.execute("SHOW hnsw.iterative_scan").fetchone() == ("off",)
+        assert conn.execute("SELECT current_setting('hnsw.iterative_scan'), current_setting('hnsw.ef_search')").fetchone() == defaults
     print("PostGIS: meter radius + GiST; pgvector: exact/HNSW, dimensions, filtered recall and RLS verified", flush=True)
 
 
@@ -796,7 +847,7 @@ def django_backfill(config):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pg-major", type=int, choices=[16, 18], default=18)
+    parser.add_argument("--pg-major", type=int, choices=[16, 18, 19], default=18)
     parser.add_argument("--mysql", choices=["8.4", "9.7"], default="9.7")
     parser.add_argument("--extensions", action="store_true", help="Run PostGIS/pgvector examples using the test image")
     parser.add_argument("--metadata-only", action="store_true", help="Check plugin and release metadata only")
@@ -814,7 +865,7 @@ if __name__ == "__main__":
         for check, args in [
             (pg_cutover, ()), (pg_backfill, (config,)), (showcase, ()),
             (partitions_and_subtypes, ()), (parent_locks, (config,)),
-            (pg_version_and_rls, (config,)), (pg_builtin_extensions, ()), (pg_fdw, ()),
+            (pg_version_and_rls, (config,)), (pg_19_compat, ()), (pg_builtin_extensions, ()), (pg_fdw, ()),
             (mysql_examples, ()), (mysql_lts, (options.mysql,)), (django_backfill, (config,)),
         ]:
             check(*args)

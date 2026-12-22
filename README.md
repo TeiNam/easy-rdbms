@@ -41,10 +41,12 @@ things you only learn by running databases:
 Works in **Claude Code**, **Codex**, and **Kiro** (as a power) from one shared `skills/` directory. The plugin picks
 the database for your scale and budget, keeps naming consistent, takes requirements through
 conceptual → logical → physical modeling instead of straight to DDL, and reviews schemas, queries,
-and migrations before they ship. A new build with no version given targets the newest releases:
-PostgreSQL **18** and MySQL **9.7 LTS** when self-managed or in Docker, MySQL **8.4** on Aurora and
-RDS (as of 2026-11; the skills look them up again at design time). Existing databases keep their
-version, with compatibility gates for PostgreSQL 16/17, MySQL 8.4, and managed variants; SQLite
+and migrations before they ship. A new build with no version given targets PostgreSQL **18**
+(self-managed, Docker, Aurora, and RDS), MySQL **9.7 LTS** when self-managed, in Docker, or on RDS,
+and MySQL **8.4** on Aurora (as of 2026-12; the skills look them up again at design time).
+PostgreSQL 19 became current on 2026-11-19 but stays a compatibility target while only 19.0 exists
+and the managed services offer it only in preview. Existing databases keep their version, with compatibility gates for
+PostgreSQL 16/17 and 19, MySQL 8.4, and managed variants; SQLite
 covers embedded and prototype workloads. Upgrading an existing database is a separate decision.
 
 Tested on Claude **Haiku**, **Sonnet**, and **Opus** with the same review task — see
@@ -135,7 +137,7 @@ They activate when a task mentions relevant work; you can also name one explicit
 | `rdbms-review` | Reviewing existing SQL, schemas, and migrations |
 | `rdbms-naming` | Table, column, index, and constraint naming; data type selection |
 | `mysql-guideline` | MySQL 8.4 / 9.7 LTS and Aurora MySQL mechanics |
-| `postgres-guideline` | PostgreSQL 18, 16/17 compatibility, managed/Aurora, FDW/PostGIS/pgvector |
+| `postgres-guideline` | PostgreSQL 18, 16/17 and 19 compatibility, managed/Aurora, FDW/PostGIS/pgvector |
 | `sqlite-guideline` | SQLite 3.37+ — embedded, local, prototype |
 | `database-migrations` | Zero-downtime schema change and rollback strategy |
 | `update` | Update this plugin and verify its installed version |
@@ -425,7 +427,7 @@ Choose extensions by workload and verify the provider's supported versions befor
 | External PostgreSQL access with postgres_fdw: TLS, mappings, pushdown, remote RLS and transaction limits | [FDW](skills/postgres-guideline/fdw.md) |
 | Spatial types, SRID, meters vs degrees, GiST, ST_DWithin and KNN | [PostGIS](skills/postgres-guideline/postgis.md) |
 | Embedding models/dimensions, exact/HNSW/IVFFlat, filtered ANN, RLS and recall | [pgvector](skills/postgres-guideline/pgvector.md) |
-| PostgreSQL 18 features, 16/17 compatibility, major upgrades and Docker data paths | [Version and upgrade](skills/postgres-guideline/version-and-upgrade.md) |
+| PostgreSQL 18 features, 16/17 and 19 compatibility (19 default changes, upgrade blockers, `REPACK`), major upgrades and Docker data paths | [Version and upgrade](skills/postgres-guideline/version-and-upgrade.md) |
 
 Example requests: “Connect a read-only external PostgreSQL with FDW”, “Find locations within 1 km
 using PostGIS”, or “Check pgvector recall with tenant filters”. There is no install-everything
@@ -438,7 +440,13 @@ The updated suite passed on **2026-09-25** with PostgreSQL **18.6**, MySQL **8.4
 PostgreSQL **16.15** compatibility run also passed; PostGIS/pgvector were exercised on 18.
 On **2026-11-06** it passed again with MySQL **9.7.4**, now the self-managed default, with the LTS
 check asserting the 9.7 defaults (change buffering `all`, no `mysql_native_password`, `VECTOR`
-without `DISTANCE()`). The commands are in Development below. The earlier observations are retained separately:
+without `DISTANCE()`). On **2026-12-23** the PostgreSQL 19 compatibility run passed on PostgreSQL
+**19.0** with PostGIS **3.7.0** and pgvector **1.0.0**: it asserts the changed 19 defaults, the
+upgrade-blocking `btree_gist` `inet` index finder, `ON CONFLICT DO SELECT`, and `REPACK
+(CONCURRENTLY)` refusing a table without an identity index. The same day PostgreSQL **18.7** (also
+on PostGIS 3.7.0 / pgvector 1.0.0), **16.16** with MySQL **8.4.13**, and MySQL **9.7.4** passed;
+the vector check was corrected because pgvector 1.0 changed the `hnsw.iterative_scan` default
+from `off` to `strict_order`. The commands are in Development below. The earlier observations are retained separately:
 
 ### Executed against real servers
 
@@ -544,6 +552,20 @@ and RDS, and PostgreSQL 18, and named the change-buffering difference between 8.
 without them placed Aurora MySQL on the 8.0-compatible line, predating Aurora's 8.4 line, but
 warned that a floating `lts` tag jumps to the next LTS series; the skills now pin `mysql:9.7`.
 
+A **2026-12-23** run added PostgreSQL 19: pick versions for Docker PostgreSQL, RDS for MySQL, Aurora
+MySQL, and Aurora PostgreSQL, then plan a PostgreSQL 18 → 19 `pg_upgrade` with five planted hazards
+(a `btree_gist` `inet` exclusion constraint, ICU-provider full-text and `pg_trgm` indexes,
+`max_locks_per_transaction = 256` with `io_workers = 6`, a postgres_fdw write inside `READ ONLY`, and
+JIT-dependent analytics). With the skills, Haiku, Sonnet, and Opus all chose PostgreSQL 18, RDS
+MySQL 9.7.x, Aurora MySQL 8.4.x, and Aurora PostgreSQL 18, flagged all five planted items, and doubled the
+lock setting to 512. Review round 2 then showed the fdw hazard was mis-planted: a direct write to
+a foreign table inside `READ ONLY` already fails on 18, and the models had followed the guide's
+earlier wording. What changes on 19 is a read whose remote view writes; the guide now says that.
+Opus without the skills chose PostgreSQL 19 for Docker, carried 256 over
+unchanged (half the lock capacity on 19), and left the RDS, Aurora, and JIT answers as "verify".
+The guide did not yet say whether a leftover `io_workers` stops the server, so every skill run
+answered that from inference; it does (`FATAL`), and the guide now says so.
+
 ## Design decisions
 
 **One skill directory, three harnesses.** `skills/` is shared. Frontmatter is `name` + `description`
@@ -590,7 +612,8 @@ It starts isolated PostgreSQL 18 and MySQL 9.7 containers and removes them after
 connect to an existing application database. It exercises post-cutover inserts, locked-row backfills,
 concurrent edits, DB alias selection, partition writes, constraints, pagination plans, PostgreSQL
 version gates, RLS session reuse, pg_stat_statements/pg_trgm, FDW TLS and read-only grants, and MySQL
-LTS authentication/FK defaults. Use `--pg-major 16 --mysql 8.4` for the compatibility run.
+LTS authentication/FK defaults. Use `--pg-major 16 --mysql 8.4` for the compatibility run and
+`--pg-major 19` for the PostgreSQL 19 notes (changed defaults, upgrade blockers, `REPACK`).
 
 With `uv` installed, run the same checks in an isolated dependency environment from the repo root:
 
@@ -607,6 +630,9 @@ uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
   python scripts/check-examples.py --extensions
 uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
   python scripts/check-examples.py --pg-major 16 --mysql 8.4
+docker build -f scripts/Dockerfile.postgres --build-arg PG_MAJOR=19 -t easy-rdbms-examples-pg19 .
+uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
+  python scripts/check-examples.py --pg-major 19 --extensions
 ```
 
 The extension run checks spatial radius results/GiST, vector dimensions, exact versus filtered
@@ -616,7 +642,7 @@ is kept for reuse, while test containers/data are removed. No existing applicati
 
 ## Release automation
 
-Merging to `main` runs the same metadata, hook, PostgreSQL 16/18, MySQL 8.4/9.7, PostGIS, and pgvector
+Merging to `main` runs the same metadata, hook, PostgreSQL 16/18/19, MySQL 8.4/9.7, PostGIS, and pgvector
 checks in GitHub Actions. After they pass, release-please creates or updates a release PR:
 
 1. `feat:` raises the minor version; `fix:` or `perf:` raises the patch version.
@@ -688,10 +714,12 @@ AI 에이전트는 애플리케이션 코드를 잘 씁니다. 티가 잘 안 �
 
 **Claude Code**, **Codex**, **Kiro**(Power)에서 하나의 `skills/` 디렉토리로 동작합니다. 규모와 예산에 맞는
 DB를 고르고, 네이밍을 일관되게 잡고, 요구사항을 DDL로 직행시키지 않고 개념 → 논리 → 물리로
-설계하며, 배포 전에 스키마·쿼리·마이그레이션을 리뷰합니다. 버전을 정하지 않은 신규 구성은 최신
-버전을 기준으로 합니다. 설치형·Docker는 PostgreSQL **18**과 MySQL **9.7 LTS**, Aurora·RDS의 MySQL은
-**8.4**입니다(2026-11 기준이며 스킬이 설계 시점에 다시 확인합니다). 기존 DB는 그 버전을 유지한 채
-PostgreSQL 16/17·MySQL 8.4·관리형의 호환 조건을 확인하고, 임베디드·프로토타입용 SQLite도 다룹니다.
+설계하며, 배포 전에 스키마·쿼리·마이그레이션을 리뷰합니다. 버전을 정하지 않은 신규 구성의 기본
+버전은 이렇습니다. PostgreSQL은 설치형·Docker·Aurora·RDS 모두 **18**, MySQL은 설치형·Docker·RDS가
+**9.7 LTS**이고 Aurora만 **8.4**입니다(2026-12 기준이며 스킬이 설계 시점에 다시 확인합니다).
+PostgreSQL 19는 2026-11-19에 나왔지만, 아직 19.0 하나뿐이고 관리형은 Preview에만 있어서 기본값이
+아니라 호환 대상으로 둡니다. 기존 DB는 그 버전을 유지한 채 PostgreSQL 16/17·19, MySQL 8.4, 관리형의
+호환 조건을 확인하고, 임베디드·프로토타입용 SQLite도 다룹니다.
 
 같은 리뷰 과제로 Claude **Haiku**·**Sonnet**·**Opus**에서 시험했습니다 —
 [모델별 검증](#모델별-검증) 참고.
@@ -764,7 +792,7 @@ DB 작업용 8개와 플러그인 업데이트용 1개, 총 9개 스킬을 세 �
 | `rdbms-review` | 기존 SQL·스키마·마이그레이션 리뷰 |
 | `rdbms-naming` | 테이블·컬럼·인덱스·제약 네이밍, 데이터 타입 |
 | `mysql-guideline` | MySQL 8.4 / 9.7 LTS, Aurora MySQL |
-| `postgres-guideline` | PostgreSQL 18, 기존 16/17 호환, 관리형/Aurora, FDW·PostGIS·pgvector |
+| `postgres-guideline` | PostgreSQL 18, 기존 16/17·19 호환, 관리형/Aurora, FDW·PostGIS·pgvector |
 | `sqlite-guideline` | SQLite 3.37+ — 임베디드·로컬·프로토타입 |
 | `database-migrations` | 무중단 스키마 변경, 롤백 전략 |
 | `update` | 플러그인 갱신과 설치 버전 확인 |
@@ -864,7 +892,7 @@ RTO/RPO, 흐름별 일관성 요구, 전담 DBA 유무, 벤더 종속(lock-in) �
 MySQL은 두 LTS를 함께 다룹니다. 인증(9.7에서 `mysql_native_password` 제거), 8.4와 9.7에서 다른
 InnoDB 기본값(change buffer), 비표준 FK 제한, GTID 대기, 제거된 명령을 구분합니다.
 SQLite는 3.37 호환 하한을 유지하면서 JSONB는 3.45+, 최신 `PRAGMA optimize`는 3.46+로
-나눕니다. PostgreSQL 16/17과 관리형/Aurora는 제공 버전과 호환 조건을 따로 확인합니다.
+나눕니다. PostgreSQL 16/17·19와 관리형/Aurora는 제공 버전과 호환 조건을 따로 확인합니다.
 최신 major로 바꾸는 것은 별도의 업그레이드 판단입니다.
 
 #### PostgreSQL 확장 가이드
@@ -878,7 +906,7 @@ SQLite는 3.37 호환 하한을 유지하면서 JSONB는 3.45+, 최신 `PRAGMA o
 | postgres_fdw 외부 DB 연동, TLS·mapping·pushdown·원격 RLS·트랜잭션 한계 | [FDW](skills/postgres-guideline/fdw.md) |
 | 좌표 타입·SRID·미터/도·GiST·ST_DWithin·KNN | [PostGIS](skills/postgres-guideline/postgis.md) |
 | 임베딩 모델·차원·exact/HNSW/IVFFlat·필터·RLS·recall | [pgvector](skills/postgres-guideline/pgvector.md) |
-| PostgreSQL 18 기능·16/17 호환·major 전환·Docker 데이터 경로 | [버전과 업그레이드](skills/postgres-guideline/version-and-upgrade.md) |
+| PostgreSQL 18 기능·16/17·19 호환(19의 바뀐 기본값·업그레이드 차단 항목·`REPACK`)·major 전환·Docker 데이터 경로 | [버전과 업그레이드](skills/postgres-guideline/version-and-upgrade.md) |
 
 “FDW로 외부 PostgreSQL을 읽기 전용 연결해줘”, “PostGIS로 1km 내 장소를 찾아줘”,
 “테넌트 필터가 있는 pgvector 검색의 recall을 점검해줘”처럼 요청하면 됩니다.
@@ -943,6 +971,12 @@ pgvector는 임베딩을 저장·검색하며 임베딩 모델 자체는 앱이�
 PostgreSQL **16.15** 호환 검사도 별도로 통과했으며, PostGIS·pgvector는 18에서 실행했습니다.
 **2026-11-06**에는 설치형 기본값이 된 MySQL **9.7.4**에서도 다시 통과했습니다. LTS 검사는 9.7의
 기본값(change buffer `all`, `mysql_native_password` 없음, `DISTANCE()` 없는 `VECTOR`)을 확인합니다.
+**2026-12-23**에는 PostgreSQL **19.0**(PostGIS **3.7.0**, pgvector **1.0.0**)에서 19 호환 검사가
+통과했습니다. 바뀐 19 기본값, 업그레이드를 막는 `btree_gist` `inet` 인덱스 탐지 쿼리,
+`ON CONFLICT DO SELECT`, identity 인덱스가 없는 테이블을 거부하는 `REPACK (CONCURRENTLY)`를
+확인합니다. 같은 날 PostgreSQL **18.7**(역시 PostGIS 3.7.0·pgvector 1.0.0), **16.16** + MySQL
+**8.4.13**, MySQL **9.7.4**도 통과했습니다. pgvector 1.0에서 `hnsw.iterative_scan` 기본값이 `off`에서
+`strict_order`로 바뀌어 벡터 검사를 고쳤습니다.
 아래에는 재현 명령과 이전 서버 검증 기록을 구분해 남겼습니다.
 
 `python scripts/check-examples.py`는 문서의 SQL·Django 예제를 직접 읽어 실행합니다.
@@ -950,7 +984,7 @@ Docker·OpenSSL과 가상환경에 설치한 `Django>=5.2,<5.3`, `psycopg[binary
 검사용 PostgreSQL 18·MySQL 9.7 컨테이너를 만들고 종료 후 삭제하며, 기존 앱 DB에는 접속하지 않습니다.
 PK 교체·동시 백필·DB 별칭·파티션·제약·실행계획에 더해 PG 버전 경계, RLS 세션 재사용,
 pg_stat_statements·pg_trgm, FDW TLS·읽기 전용 권한, MySQL LTS 인증·FK 기본값을 검사합니다.
-`--pg-major 16 --mysql 8.4`로 기존 버전 호환성도 검사합니다.
+`--pg-major 16 --mysql 8.4`로 기존 버전 호환성을, `--pg-major 19`로 PostgreSQL 19 호환 절을 검사합니다.
 같은 스크립트가 Python 예제 문법, 매니페스트·스킬 frontmatter·버전 일치, SQLite PK와 동기화
 스크립트, SQLite JSONB·optimize 버전 경계와 스킬 참조 경로도 검사합니다. 스킬 파일 구조
 규칙도 함께 강제합니다. 100줄 넘는 스킬 파일은 맨 위에 목차가 있어야 하고, `SKILL.md` 본문은
@@ -974,6 +1008,9 @@ uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
   python scripts/check-examples.py --extensions
 uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
   python scripts/check-examples.py --pg-major 16 --mysql 8.4
+docker build -f scripts/Dockerfile.postgres --build-arg PG_MAJOR=19 -t easy-rdbms-examples-pg19 .
+uv run --no-project --with 'Django>=5.2,<5.3' --with 'psycopg[binary]>=3,<4' \
+  python scripts/check-examples.py --pg-major 19 --extensions
 ```
 
 공간 반경 결과·GiST, 벡터 차원·exact/필터 HNSW 결과·RLS를 검사합니다. 작은 검증 데이터의
@@ -1040,9 +1077,23 @@ Haiku에 더해야 할 지시도 없었습니다.
 답했지만(Aurora 8.4 라인이 나오기 전 지식), 유동 태그 `lts`가 다음 LTS로 넘어갈 수 있다는 점을
 짚었습니다. 그래서 스킬에 `mysql:9.7` 고정을 넣었습니다.
 
+**2026-12-23**에는 PostgreSQL 19를 넣은 과제를 돌렸습니다. Docker PostgreSQL·RDS for MySQL·Aurora
+MySQL·Aurora PostgreSQL의 버전을 고르고, 위험 다섯 개를 심은 18 → 19 `pg_upgrade` 계획을 세우는
+과제입니다. 심은 위험은 `btree_gist` `inet` exclusion constraint, ICU provider의 전문 검색·`pg_trgm`
+인덱스, `max_locks_per_transaction = 256`과 `io_workers = 6`, `READ ONLY` 안의 postgres_fdw 쓰기,
+JIT에 기대는 분석 쿼리입니다. 스킬을 읽은 Haiku·Sonnet·Opus는 모두 PostgreSQL 18, RDS MySQL 9.7.x,
+Aurora MySQL 8.4.x, Aurora PostgreSQL 18을 골랐고 심은 항목 다섯 개를 모두 짚었으며 잠금 설정을 512로
+올렸습니다. 다만 교차 리뷰 2라운드에서 fdw 위험을 잘못 심었다는 것이 드러났습니다. `READ ONLY` 안에서
+외부 테이블에 직접 쓰는 것은 18에서도 이미 실패하고, 모델들은 당시 가이드의 잘못된 서술을 따랐습니다.
+19에서 바뀌는 것은 원격 뷰가 쓰기를 일으키는 조회이며, 가이드를 그렇게 고쳤습니다. 스킬 없는 Opus는
+Docker에 PostgreSQL 19를 골랐고, 256을 그대로 옮겨 19에서 잠금 용량이
+절반이 되는 답을 냈으며, RDS·Aurora·JIT는 "확인 필요"로 남겼습니다. 남은 `io_workers`가 서버 기동을
+막는지는 가이드에 아직 없어서 세 모델 모두 추론으로 답했습니다. 실제로 `FATAL`로 막히므로 가이드에
+적었습니다.
+
 ### 릴리즈 자동화
 
-`main`에 병합하면 GitHub Actions가 메타데이터·훅·PostgreSQL 16/18·MySQL 8.4/9.7·PostGIS·pgvector
+`main`에 병합하면 GitHub Actions가 메타데이터·훅·PostgreSQL 16/18/19·MySQL 8.4/9.7·PostGIS·pgvector
 검사를 실행합니다. 통과 후 release-please가 릴리즈 PR을 생성하거나 갱신합니다.
 
 1. `feat:`는 minor, `fix:`·`perf:`는 patch, `feat!:`·`BREAKING CHANGE:`는 major를 올립니다.

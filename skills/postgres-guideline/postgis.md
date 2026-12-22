@@ -1,7 +1,8 @@
 # PostGIS 공간 데이터와 검색
 
-PostgreSQL 18에는 해당 major를 지원하는 PostGIS 패키지가 필요하다.
-PostGIS 3.6 계열은 PostgreSQL 18을 지원한다. 서버에 라이브러리를 설치한 후 DB별로 활성화한다.
+서버 major를 지원하는 PostGIS 패키지가 필요하다. PostGIS 3.6 계열은 PostgreSQL 18을,
+3.7 계열은 PostgreSQL 14–19를 지원한다(19에는 3.7 이상). 서버에 라이브러리를 설치한 후 DB별로 활성화한다.
+관리형은 허용 목록을 따로 확인한다. 2026-12 RDS for PostgreSQL 19 Preview는 PostGIS를 지원하지 않는다.
 래스터·토폴로지 확장은 필요한 기능이 있을 때만 추가한다.
 
 ```sql
@@ -78,7 +79,7 @@ LIMIT 20;
 
 ## 공식 근거
 
-- [PostGIS 3.6 설치 요구사항](https://postgis.net/docs/manual-3.6/postgis_installation.html)
+- [PostGIS 3.6 설치 요구사항](https://postgis.net/docs/manual-3.6/postgis_installation.html) · [3.7 설치 요구사항(PG 14–19)](https://postgis.net/docs/manual-3.7/postgis_installation.html)
 - [ST_DWithin](https://postgis.net/docs/manual-3.6/ST_DWithin.html)
 - [ST_SetSRID](https://postgis.net/docs/manual-3.6/ST_SetSRID.html)
 - [ST_Transform](https://postgis.net/docs/manual-3.6/ST_Transform.html)

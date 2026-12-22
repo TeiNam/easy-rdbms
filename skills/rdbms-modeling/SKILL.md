@@ -234,9 +234,9 @@ If the engine is decided but unstated, ask:
 
 > The logical model is ready. Which RDBMS is this targeting?
 > 1. **Aurora MySQL** (AWS, MySQL-compatible — 8.4.x unless you name a version)
-> 2. **MySQL Community** (self-managed or Docker → newest LTS, 9.7 as of 2026-11; RDS for MySQL → 8.4.x)
-> 3. **Aurora PostgreSQL** (AWS, PostgreSQL-compatible — the newest major it offers)
-> 4. **PostgreSQL Community** (self-managed or Docker → newest major, 18 as of 2026-11)
+> 2. **MySQL Community** (self-managed or Docker → newest LTS, 9.7 as of 2026-12; RDS for MySQL → 9.7.x)
+> 3. **Aurora PostgreSQL** (AWS, PostgreSQL-compatible — the newest GA major it offers, 18 as of 2026-12)
+> 4. **PostgreSQL Community** (self-managed or Docker → 18; 19 is supported when you name it)
 > 5. **SQLite** (3.37+, embedded / local / Tier 0)
 
 With no existing database and no version named, use those defaults (the version table in `db-select`)

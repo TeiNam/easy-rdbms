@@ -100,6 +100,14 @@ LIMIT 10;
 COMMIT;
 ```
 
+**pgvector 1.0.0(2026-12-08)에서 기본값이 바뀌었다.** HNSW의 `hnsw.iterative_scan`은 `off`에서
+`strict_order`로, IVFFlat의 `ivfflat.probes`는 `1`에서 `-1`(= `sqrt(lists)`)로 바뀌었다. 0.8.x에서
+1.0으로 올리면 설정을 건드리지 않은 필터 쿼리의 반환 행 수·지연·recall이 달라질 수 있으므로
+업그레이드 전후로 다시 측정한다. 위 예제처럼 필요한 값을 `SET LOCAL`로 명시하면 버전과 무관하게
+같은 동작이 된다. 서버의 기본값은 vector를 쓰는 쿼리를 한 번 실행한 세션에서
+`SELECT setting, boot_val FROM pg_settings WHERE name = 'hnsw.iterative_scan'`으로 확인한다.
+라이브러리가 로드되기 전의 새 세션에는 `hnsw.*` 설정이 없어서 `SHOW`가 실패하고 이 조회도 0행이다.
+
 100은 검증 시작값이며 고정 정답이 아니다. `hnsw.max_scan_tuples`, `scan_mem_multiplier`,
 `work_mem`의 한도에 도달하면 iterative scan도 k개나 완전한 recall을 보장하지 않는다.
 `strict_order`는 **찾은 후보의 순서**를 보장하며 exact top-k를 뜻하지 않는다.

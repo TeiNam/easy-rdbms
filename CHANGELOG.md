@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/TeiNam/easy-rdbms/compare/easy-rdbms--v0.8.0...easy-rdbms--v0.9.0) (2026-12-22)
+
+
+### 기능
+
+* PostgreSQL 19 호환 대상 추가와 RDS for MySQL 9.7 GA 반영 ([#39](https://github.com/TeiNam/easy-rdbms/issues/39)) ([e9a8173](https://github.com/TeiNam/easy-rdbms/commit/e9a8173fa07047d9b76302e60dbc9b0e56a1ad22))
+
 ## [0.8.0](https://github.com/TeiNam/easy-rdbms/compare/easy-rdbms--v0.7.0...easy-rdbms--v0.8.0) (2026-11-05)
 
 

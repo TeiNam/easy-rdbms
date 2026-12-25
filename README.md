@@ -597,14 +597,11 @@ says so rather than pretending to advise on them.
 sh hooks/detect-db.test.sh          # hook detection tests (32 cases)
 python3 scripts/check-readme-bilingual.py
 python scripts/check-examples.py   # documented SQL + Django regressions in disposable databases
-sh scripts/sync-from-harness.sh     # show upstream drift for the four ported skills
 claude plugin validate .            # manifest validation
 claude plugin details easy-rdbms    # component inventory and projected token cost
 ```
 
-Four skills are ported from a private harness and carry deliberate local edits (dropped filename
-prefixes, stripped harness-only frontmatter, cross-references repointed). `sync-from-harness.sh` is
-diff-only for that reason — never blind-copy over them. See `AGENTS.md` for repo conventions.
+See `AGENTS.md` for repo conventions.
 
 The example check requires Docker, OpenSSL, and test dependencies in a virtual environment:
 `python -m pip install 'Django>=5.2,<5.3' 'psycopg[binary]>=3,<4'`.

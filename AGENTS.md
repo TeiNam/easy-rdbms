@@ -18,19 +18,13 @@ and Kiro all deliver it through `skills/`, and none of them loads this file from
 
 - **`skills/` is the single source of truth.** Commands and agents must not restate skill
   content — they point at it. Duplicated guidance drifts.
-- **Four skills are ported from `my_harness_for_claude_code`**: `rdbms-naming`,
-  `mysql-guideline`, `postgres-guideline`, `database-migrations`. They carry deliberate local
-  edits (dropped `mysql_` filename prefix, stripped `origin:`/`workloads:` frontmatter,
-  cross-references repointed at plugin skills). Use `scripts/sync-from-harness.sh` to see
-  upstream drift — never blind-copy over them.
-- **`db-select`, `rdbms-modeling`, `rdbms-review`, `sqlite-guideline` are plugin-authored.** No upstream to sync.
 - **A skill's `description` is its only trigger.** If a skill should fire on a phrase, that
   phrase belongs in the description. Codex rejects descriptions over 1,024 characters.
 - **Kiro uses only `plugin.json` and `skills/`.** It ignores `commands/`, `agents/`, and `hooks/`, so a
   skill must work without them — never make a skill depend on a command, subagent, or session hook.
 - **Codex plugins do not register custom slash commands.** Invoke a skill explicitly as
   `$easy-rdbms:<skill-name>`; do not add `commands/*.toml`.
-- **Reference filenames in a `SKILL.md` must resolve.** The harness originals shipped broken
+- **Reference filenames in a `SKILL.md` must resolve.** Early versions shipped broken
   `mysql_`-prefixed references; do not reintroduce that.
 - **Skill files follow Anthropic's revised authoring rules (2026-10).** Agents preview long files
   partially, so structure decides what gets read. `python3 scripts/check-examples.py --metadata-only`

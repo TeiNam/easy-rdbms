@@ -18,7 +18,6 @@ import argparse
 import ast
 from contextlib import contextmanager
 import json
-import os
 from pathlib import Path
 import re
 import secrets
@@ -289,7 +288,7 @@ def metadata():
         raise AssertionError("A failed command was accepted")
 
 
-def sqlite_and_sync():
+def sqlite_examples():
     with sqlite3.connect(":memory:") as db:
         db.executescript(block("skills/sqlite-guideline/SKILL.md", "CREATE TABLE member ("))
         db.execute("INSERT INTO member(email) VALUES ('first@example.test')")
@@ -315,23 +314,6 @@ def sqlite_and_sync():
         else:
             print("SKIP modern PRAGMA optimize: requires 3.46+", flush=True)
         print(f"SQLite {sqlite3.sqlite_version}: rowid, JSONB and optimize version gates checked", flush=True)
-    with tempfile.TemporaryDirectory() as directory:
-        base = Path(directory)
-        plugin, harness = base / "plugin", base / "harness"
-        (plugin / "scripts").mkdir(parents=True)
-        shutil.copy2(ROOT / "scripts/sync-from-harness.sh", plugin / "scripts")
-        skills = ["rdbms-naming", "mysql-guideline", "postgres-guideline", "database-migrations"]
-        for skill in skills:
-            for parent, content in [(plugin, "local"), (harness, "upstream")]:
-                path = parent / "skills" / skill
-                path.mkdir(parents=True)
-                (path / "SKILL.md").write_text(content)
-        args = ["sh", str(plugin / "scripts/sync-from-harness.sh")]
-        env = dict(os.environ, HARNESS=str(harness))
-        run(args, env=env, check=True)
-        assert (plugin / "skills/rdbms-naming/SKILL.md").read_text() == "local"
-        run([*args, "--apply"], env=env, check=True)
-        assert all((plugin / "skills" / skill / "SKILL.md").read_text() == "upstream" for skill in skills)
 
 
 def pg_cutover():
@@ -859,8 +841,8 @@ if __name__ == "__main__":
     import django  # Fail before starting containers if test dependencies are missing.
     import psycopg
     assert shutil.which("openssl"), "OpenSSL is required for the FDW TLS check"
-    sqlite_and_sync()
-    print("PASS sqlite_and_sync", flush=True)
+    sqlite_examples()
+    print("PASS sqlite_examples", flush=True)
     with databases(options.pg_major, options.extensions, options.mysql) as config:
         for check, args in [
             (pg_cutover, ()), (pg_backfill, (config,)), (showcase, ()),

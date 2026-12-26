@@ -19,6 +19,8 @@
 
 [English](README.md) · [한국어](README.ko.md) · **日本語**
 
+<img src="docs/assets/demo.gif" alt="Claude Code で /easy-rdbms:schema-design に小さなクリニックの予約サービスを依頼すると、エージェントが概念モデルの下書きを示したあと、次の段階へ進まずに止まって 5 つの質問をする流れ" width="800">
+
 </div>
 
 AI エージェントはアプリケーションコードを上手に書きます。しかし、既定のまま作ったスキーマは初日は正しくても、1 年後には高くつきます。

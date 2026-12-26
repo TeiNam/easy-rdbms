@@ -19,6 +19,8 @@
 
 [English](README.md) · **한국어** · [日本語](README.ja.md)
 
+<img src="docs/assets/demo.gif" alt="Claude Code 에서 /easy-rdbms:schema-design 으로 작은 병원의 예약 서비스를 요청하면, 에이전트가 개념 모델 초안을 보여 준 뒤 다음 단계로 가지 않고 멈춰서 다섯 가지를 묻는 과정" width="800">
+
 </div>
 
 AI 에이전트는 애플리케이션 코드를 잘 쓴다. 하지만 기본값으로 만든 스키마는 첫날에는 맞고 1년 뒤에는 비싸진다.

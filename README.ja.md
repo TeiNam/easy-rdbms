@@ -111,7 +111,7 @@ kiro-cli powers install ./easy-rdbms
 2026 年 12 月時点で、新しいプロジェクトの既定は PostgreSQL 18 と MySQL 9.7 LTS（Aurora は 8.4）です。既存の DB はバージョンを変えません。
 
 **始める前に:** 確認の段階だけやり取りが増えます。また、稼働中の DB のチューニングは行いません。
-上の 3 つ以外のリレーショナル DB は対象外です。
+PostgreSQL、MySQL、SQLite 以外のリレーショナル DB は対象外です。
 
 ## ドキュメント
 

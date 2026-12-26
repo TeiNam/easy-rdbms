@@ -19,6 +19,8 @@
 
 **English** · [한국어](README.ko.md) · [日本語](README.ja.md)
 
+<img src="docs/assets/demo.gif" alt="In Claude Code, /easy-rdbms:schema-design is asked for a small clinic's booking service. The agent drafts a conceptual model, then stops and asks five questions before going on to stage 2" width="800">
+
 </div>
 
 AI agents write good application code, but their default schemas are right on day one and expensive a year later.

@@ -36,6 +36,9 @@ TOC_MAX_START = 25
 SKILL_BODY_MAX = 500
 # 버전을 함께 올리는 매니페스트: Claude Code, Codex, Kiro(Agent Plugins 형식).
 MANIFESTS = [".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "plugin.json"]
+# 언어별 README의 버전 줄. release-please가 함께 올린다.
+README_VERSION = {"README.md": "Current: **", "README.ko.md": "현재 배포 버전은 **",
+                  "README.ja.md": "現在のバージョンは **"}
 AGENT_PLUGINS_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 AGENT_PLUGINS_KEYS = {"$schema", "name", "version", "description", "author", "homepage",
                       "repository", "license", "keywords", "extensions"}
@@ -207,7 +210,7 @@ def metadata():
     assert (ROOT / "version.txt").read_text().strip() == version
     assert json.loads((ROOT / ".release-please-manifest.json").read_text()) == {".": version}
     release_config = json.loads((ROOT / "release-please-config.json").read_text())["packages"]["."]
-    assert set(release_config["extra-files"]) == {*MANIFESTS, "README.md"}
+    assert set(release_config["extra-files"]) == {*MANIFESTS, *README_VERSION}
     # Kiro Power 매니페스트: 스키마가 허용하는 키만 쓰고, Kiro가 요구하는 필드는 모두 채운다.
     kiro = json.loads((ROOT / "plugin.json").read_text())
     assert kiro["$schema"] == AGENT_PLUGINS_SCHEMA, kiro["$schema"]
@@ -215,12 +218,12 @@ def metadata():
     assert kiro["name"] == json.loads((ROOT / ".claude-plugin/plugin.json").read_text())["name"], kiro["name"]
     assert kiro["description"] and kiro["author"]["name"], kiro
     assert kiro["keywords"] and all(isinstance(k, str) and k for k in kiro["keywords"]), kiro["keywords"]
-    readme = (ROOT / "README.md").read_text()
-    assert f"Current: **{version}**" in readme
-    assert f"현재 배포 버전은 **{version}**" in readme
-    for line in readme.splitlines():
-        if "Current: **" in line or "현재 배포 버전은 **" in line:
-            assert "<!-- x-release-please-version -->" in line, line
+    for name, label in README_VERSION.items():
+        readme = (ROOT / name).read_text()
+        assert f"{label}{version}**" in readme, name
+        for line in readme.splitlines():
+            if label in line:
+                assert "<!-- x-release-please-version -->" in line, (name, line)
     for path in ROOT.glob("skills/*/SKILL.md"):
         header = path.read_text().split("---", 2)[1]
         assert set(re.findall(r"^([\w-]+):", header, re.M)) == {"name", "description"}, path

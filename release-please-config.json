@@ -12,7 +12,9 @@
         ".claude-plugin/plugin.json",
         ".codex-plugin/plugin.json",
         "plugin.json",
-        "README.md"
+        "README.md",
+        "README.ko.md",
+        "README.ja.md"
       ],
       "changelog-sections": [
         {"type": "feat", "section": "기능"},

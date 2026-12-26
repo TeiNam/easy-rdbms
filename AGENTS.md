@@ -44,13 +44,18 @@ and Kiro all deliver it through `skills/`, and none of them loads this file from
     each finding, re-check the output template — and loops until it passes.
   - Any tool a skill tells the agent to run names its install command next to it.
   - Run the same task on Haiku, Sonnet, and Opus (and Opus without the skill) after a substantive
-    skill change, and record the result under README "How it was verified" in both languages.
+    skill change, and record the result in `docs/verification.md` and `docs/verification.ko.md`.
 - `hooks/detect-db.test.sh` must pass. Run `sh hooks/detect-db.test.sh`.
-- **README is bilingual, and the Korean section is not a translation** — it is written in its own
-  voice, so do not diff the prose. But a *factual* correction has to land in **both** sections; it
-  has twice landed in only one. `python3 scripts/check-readme-bilingual.py` fails on the four
+- **README is a short introduction in three languages** — `README.md` (English, the reference),
+  `README.ko.md`, and `README.ja.md` state the same facts, commands, and section order; change all
+  three together. Detail lives in `docs/`, where `usage`, `guide`, `verification`, and `development`
+  exist in English (`X.md`) and Korean (`X.ko.md`). The README workflow diagram is built from
+  `docs/assets/workflow.{en,ko,ja}.json`.
+- **The Korean documents are not translations** — they are written in their own voice, so do not
+  diff the prose. But a *factual* correction has to land in **both** languages; it has twice landed
+  in only one. `python3 scripts/check-readme-bilingual.py` fails on the four
   numbers that actually went stale: an exhaustion day count, a review total that disagreed with the
   round sequence it sits next to, a reference-file count that disagreed with
-  `skills/rdbms-modeling/references/`, and the hook-test count. Run it after touching either section
+  `skills/rdbms-modeling/references/`, and the hook-test count. Run it after touching either language
   — and also after adding or removing a reference file or hook test, since the claims and repository
   contents have to agree.

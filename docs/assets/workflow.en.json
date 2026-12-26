@@ -1,0 +1,191 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "From an idea to a reviewed schema",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "animation": "none",
+    "legend": {
+      "mode": "hidden"
+    },
+    "output": "workflow.en.html"
+  },
+  "lanes": [
+    {
+      "id": "you",
+      "label": "You"
+    },
+    {
+      "id": "plugin",
+      "label": "easy-rdbms"
+    }
+  ],
+  "mainPath": [
+    "describe",
+    "pick",
+    "con",
+    "c1",
+    "log",
+    "c2",
+    "ddl",
+    "rev",
+    "deploy"
+  ],
+  "nodes": [
+    {
+      "id": "describe",
+      "lane": "you",
+      "col": 0,
+      "type": "external",
+      "label": "Describe it",
+      "sublabel": "what you are building",
+      "icon": "person"
+    },
+    {
+      "id": "c1",
+      "lane": "you",
+      "col": 1,
+      "type": "security",
+      "label": "Confirm terms",
+      "sublabel": "anything missing?",
+      "icon": "decision"
+    },
+    {
+      "id": "c2",
+      "lane": "you",
+      "col": 2,
+      "type": "security",
+      "label": "Confirm the ERD",
+      "sublabel": "keys, relationships",
+      "icon": "decision"
+    },
+    {
+      "id": "deploy",
+      "lane": "you",
+      "col": 4,
+      "type": "external",
+      "label": "Ship it",
+      "sublabel": "you run the migration",
+      "icon": "flag"
+    },
+    {
+      "id": "pick",
+      "lane": "plugin",
+      "col": 0,
+      "type": "database",
+      "label": "Pick the DB",
+      "sublabel": "scale, team, 3-year cost",
+      "icon": "database"
+    },
+    {
+      "id": "con",
+      "lane": "plugin",
+      "col": 1,
+      "type": "backend",
+      "label": "Conceptual model",
+      "sublabel": "your words, no columns",
+      "icon": "none"
+    },
+    {
+      "id": "log",
+      "lane": "plugin",
+      "col": 2,
+      "type": "backend",
+      "label": "Logical model",
+      "sublabel": "3NF, BCNF check",
+      "icon": "none"
+    },
+    {
+      "id": "ddl",
+      "lane": "plugin",
+      "col": 3,
+      "type": "backend",
+      "label": "Physical model",
+      "sublabel": "DDL + migration SQL",
+      "icon": "none"
+    },
+    {
+      "id": "rev",
+      "lane": "plugin",
+      "col": 4,
+      "type": "backend",
+      "label": "Review",
+      "sublabel": "findings by severity",
+      "icon": "none"
+    }
+  ],
+  "edges": [
+    {
+      "id": "describe_pick",
+      "from": "describe",
+      "to": "pick",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "pick_con",
+      "from": "pick",
+      "to": "con"
+    },
+    {
+      "id": "con_c1",
+      "from": "con",
+      "to": "c1",
+      "label": "show"
+    },
+    {
+      "id": "c1_log",
+      "from": "c1",
+      "to": "log",
+      "label": "OK"
+    },
+    {
+      "id": "log_c2",
+      "from": "log",
+      "to": "c2",
+      "label": "show"
+    },
+    {
+      "id": "c2_ddl",
+      "from": "c2",
+      "to": "ddl",
+      "label": "OK"
+    },
+    {
+      "id": "ddl_rev",
+      "from": "ddl",
+      "to": "rev"
+    },
+    {
+      "id": "rev_deploy",
+      "from": "rev",
+      "to": "deploy",
+      "label": "clean"
+    },
+    {
+      "id": "c1_con",
+      "from": "c1",
+      "to": "con",
+      "label": "change",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "c2_log",
+      "from": "c2",
+      "to": "log",
+      "label": "change",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "rev_ddl",
+      "from": "rev",
+      "to": "ddl",
+      "label": "fix",
+      "role": "return",
+      "variant": "dashed"
+    }
+  ]
+}

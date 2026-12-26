@@ -73,7 +73,7 @@ sudo apt-get install postgresql-18-postgis-3 postgresql-18-pgvector
 ```
 
 설치 후 대상 DB에서 각각 `CREATE EXTENSION postgis;`, `CREATE EXTENSION vector;`를 실행한다.
-저장소의 `scripts/Dockerfile.postgres`와 README 명령으로 이 조합을 임시 DB에서 재현할 수 있다.
+저장소의 `scripts/Dockerfile.postgres`와 개발 문서(docs/development.md)의 명령으로 이 조합을 임시 DB에서 재현할 수 있다.
 
 ## pg_stat_statements
 

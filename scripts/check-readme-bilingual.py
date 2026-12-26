@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Fail when a factual number in the README disagrees with reality or with the other language.
+"""Fail when a factual number in the README or docs/ disagrees with reality or the other language.
 
-The English and Korean sections are not translations — they are written in their own voice, so
+Every `X.ko.md` in the root and docs/ is paired with the English `X.md` beside it, and the
+pairs are checked as one English text and one Korean text.
+
+The English and Korean documents are not translations — they are written in their own voice, so
 their prose will never line up and comparing it would only produce noise. Four specific numbers
 *have* gone stale, and those are what this checks:
 
@@ -12,19 +15,19 @@ their prose will never line up and comparing it would only produce noise. Four s
      the eleventh, `cost-evaluation.md`, belongs to `db-select`. Unlike 1 and 2 this one is
      checkable against the filesystem, so the count, the listed filenames, and the directory
      all have to agree.
-  4. The hook-test count. The README said 16 after the suite had grown to 23.
+  4. The hook-test count. The docs said 16 after the suite had grown to 23.
 
-Deliberately narrow: the smallest check that fails if any recurs. Note that the two sections
+Deliberately narrow: the smallest check that fails if any recurs. Note that the two languages
 use different numbering systems for large values (Korean 억 = 10^8, English billion = 10^9), so
 those are not comparable token-for-token and are not compared.
 
-Usage: python3 scripts/check-readme-bilingual.py [README.md]
+Usage: python3 scripts/check-readme-bilingual.py [repo root]
 """
 import re
 import sys
 from pathlib import Path
 
-KOREAN_MARKER = "## 한국어"
+KOREAN_SUFFIX = ".ko.md"
 DAYS = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(?:days?|일)(?![\w])")
 # "**272 issues**" / "**272건**"
 TOTAL = re.compile(r"(\d[\d,]*)\s*(?:issues|건)")
@@ -84,7 +87,7 @@ def check_reference_files(english: str, korean: str, repo_root: Path) -> tuple[l
     skills = repo_root / "skills"
     owned = skills / OWNING_SKILL / "references"
     if not owned.is_dir():
-        # Running against a README outside the repo — nothing to cross-check. Say so:
+        # Running against docs outside the repo — nothing to cross-check. Say so:
         # a check that quietly degrades to passing is worse than one that is absent,
         # because `ok` then means two different things.
         return [], f"reference-file check SKIPPED ({skills} not found)"
@@ -135,7 +138,7 @@ def check_reference_files(english: str, korean: str, repo_root: Path) -> tuple[l
 def check_hook_test_count(
     english: str, korean: str, repo_root: Path
 ) -> tuple[list[str], str | None]:
-    """README hook-test counts, cross-checked against the test script."""
+    """Documented hook-test counts, cross-checked against the test script."""
     test_script = repo_root / "hooks" / "detect-db.test.sh"
     if not test_script.is_file():
         return [], f"hook-test check SKIPPED ({test_script} not found)"
@@ -162,31 +165,35 @@ def fail(msg: str) -> None:
 
 
 def main() -> int:
-    path = Path(sys.argv[1] if len(sys.argv) > 1 else "README.md")
-    text = path.read_text(encoding="utf-8")
-    if KOREAN_MARKER not in text:
-        print(f"FAIL {path}: no '{KOREAN_MARKER}' section — cannot compare")
+    root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
+    korean_files = sorted([*root.glob(f"*{KOREAN_SUFFIX}"), *root.glob(f"docs/*{KOREAN_SUFFIX}")])
+    english_files = [p.with_name(p.name.removesuffix(KOREAN_SUFFIX) + ".md") for p in korean_files]
+    missing = [str(p.relative_to(root)) for p in english_files if not p.is_file()]
+    if not korean_files or missing:
+        print(f"FAIL {root}: {', '.join(missing) or f'no *{KOREAN_SUFFIX} file'} — cannot compare")
         return 1
-    split = text.index(KOREAN_MARKER)
-    english, korean = text[:split], text[split:]
+    english, korean = (
+        "\n\n".join(p.read_text(encoding="utf-8") for p in files)
+        for files in (english_files, korean_files)
+    )
 
     problems = []
 
     en_days, ko_days = set(DAYS.findall(english)), set(DAYS.findall(korean))
     for value in sorted(en_days - ko_days):
-        problems.append(f"{value} days: English only — was the Korean section left stale?")
+        problems.append(f"{value} days: English only — was the Korean document left stale?")
     for value in sorted(ko_days - en_days):
-        problems.append(f"{value} days: Korean only — was the English section left stale?")
+        problems.append(f"{value} days: Korean only — was the English document left stale?")
 
     # Every stated total must equal the sum of the round sequence it accompanies.
-    sequences = SEQUENCE.findall(text)
+    sequences = SEQUENCE.findall(english + korean)
     expected = None
     if sequences:
         rounds = [int(n) for n in re.findall(r"\d+", sequences[0])]
         expected = sum(rounds)
         for other in sequences[1:]:
             if [int(n) for n in re.findall(r"\d+", other)] != rounds:
-                problems.append("the per-round sequences disagree between sections")
+                problems.append("the per-round sequences disagree between languages")
     for section_name, section in (("English", english), ("Korean", korean)):
         for value in TOTAL.findall(section):
             stated = int(value.replace(",", ""))
@@ -195,15 +202,13 @@ def main() -> int:
                     f"{section_name} states {stated} findings but the listed rounds sum to {expected}"
                 )
 
-    reference_problems, reference_detail = check_reference_files(
-        english, korean, path.resolve().parent
-    )
+    reference_problems, reference_detail = check_reference_files(english, korean, root)
     problems.extend(reference_problems)
-    hook_problems, hook_detail = check_hook_test_count(english, korean, path.resolve().parent)
+    hook_problems, hook_detail = check_hook_test_count(english, korean, root)
     problems.extend(hook_problems)
 
     if problems:
-        print(f"FAIL {path}:")
+        print("FAIL README and docs:")
         # A count is usually claimed in more than one place per section, so the same sentence
         # would otherwise be printed once per claim site.
         for p in dict.fromkeys(problems):
@@ -217,7 +222,7 @@ def main() -> int:
         detail += f"; {reference_detail}"
     if hook_detail is not None:
         detail += f"; {hook_detail}"
-    print(f"ok {path}: {detail}")
+    print(f"ok {len(korean_files)} document pairs: {detail}")
     if any(detail and "SKIPPED" in detail for detail in (reference_detail, hook_detail)):
         print("  note: run this from the repo root for filesystem cross-checks to apply.")
     return 0

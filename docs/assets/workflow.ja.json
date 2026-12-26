@@ -1,0 +1,191 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "アイデアからレビュー済みスキーマまで",
+    "locale": "ja",
+    "quality_profile": "showcase",
+    "animation": "none",
+    "legend": {
+      "mode": "hidden"
+    },
+    "output": "workflow.ja.html"
+  },
+  "lanes": [
+    {
+      "id": "you",
+      "label": "あなた"
+    },
+    {
+      "id": "plugin",
+      "label": "easy-rdbms"
+    }
+  ],
+  "mainPath": [
+    "describe",
+    "pick",
+    "con",
+    "c1",
+    "log",
+    "c2",
+    "ddl",
+    "rev",
+    "deploy"
+  ],
+  "nodes": [
+    {
+      "id": "describe",
+      "lane": "you",
+      "col": 0,
+      "type": "external",
+      "label": "作るものを説明",
+      "sublabel": "何を作るのか",
+      "icon": "person"
+    },
+    {
+      "id": "c1",
+      "lane": "you",
+      "col": 1,
+      "type": "security",
+      "label": "用語を確認",
+      "sublabel": "抜けた概念はないか",
+      "icon": "decision"
+    },
+    {
+      "id": "c2",
+      "lane": "you",
+      "col": 2,
+      "type": "security",
+      "label": "ERD を確認",
+      "sublabel": "キーと関係は正しいか",
+      "icon": "decision"
+    },
+    {
+      "id": "deploy",
+      "lane": "you",
+      "col": 4,
+      "type": "external",
+      "label": "リリース",
+      "sublabel": "実行は自分で",
+      "icon": "flag"
+    },
+    {
+      "id": "pick",
+      "lane": "plugin",
+      "col": 0,
+      "type": "database",
+      "label": "DB を選ぶ",
+      "sublabel": "規模・予算・人員",
+      "icon": "database"
+    },
+    {
+      "id": "con",
+      "lane": "plugin",
+      "col": 1,
+      "type": "backend",
+      "label": "概念モデル",
+      "sublabel": "業務の言葉、列はなし",
+      "icon": "none"
+    },
+    {
+      "id": "log",
+      "lane": "plugin",
+      "col": 2,
+      "type": "backend",
+      "label": "論理モデル",
+      "sublabel": "3NF、BCNF チェック",
+      "icon": "none"
+    },
+    {
+      "id": "ddl",
+      "lane": "plugin",
+      "col": 3,
+      "type": "backend",
+      "label": "物理モデル",
+      "sublabel": "DDL + 移行 SQL",
+      "icon": "none"
+    },
+    {
+      "id": "rev",
+      "lane": "plugin",
+      "col": 4,
+      "type": "backend",
+      "label": "レビュー",
+      "sublabel": "重大度順の指摘",
+      "icon": "none"
+    }
+  ],
+  "edges": [
+    {
+      "id": "describe_pick",
+      "from": "describe",
+      "to": "pick",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "pick_con",
+      "from": "pick",
+      "to": "con"
+    },
+    {
+      "id": "con_c1",
+      "from": "con",
+      "to": "c1",
+      "label": "提示"
+    },
+    {
+      "id": "c1_log",
+      "from": "c1",
+      "to": "log",
+      "label": "承認"
+    },
+    {
+      "id": "log_c2",
+      "from": "log",
+      "to": "c2",
+      "label": "提示"
+    },
+    {
+      "id": "c2_ddl",
+      "from": "c2",
+      "to": "ddl",
+      "label": "承認"
+    },
+    {
+      "id": "ddl_rev",
+      "from": "ddl",
+      "to": "rev"
+    },
+    {
+      "id": "rev_deploy",
+      "from": "rev",
+      "to": "deploy",
+      "label": "合格"
+    },
+    {
+      "id": "c1_con",
+      "from": "c1",
+      "to": "con",
+      "label": "修正",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "c2_log",
+      "from": "c2",
+      "to": "log",
+      "label": "修正",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "rev_ddl",
+      "from": "rev",
+      "to": "ddl",
+      "label": "直す",
+      "role": "return",
+      "variant": "dashed"
+    }
+  ]
+}
